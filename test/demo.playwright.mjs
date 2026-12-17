@@ -42,10 +42,13 @@ async function check(viewport, colorScheme) {
   assert.ok(button.y + button.height <= viewport.height)
   await layout()
 
-  for (const format of ['jpeg', 'png', 'webp']) {
+  for (const format of ['png', 'webp', 'jpeg']) {
     const sample = page.locator('[data-sample=' + format + ']')
     await sample.click()
-    await page.waitForFunction(f => document.querySelector('#spec').textContent.startsWith(f), format.toUpperCase())
+    await page.waitForFunction(
+      f => !document.body.dataset.loading && document.querySelector('#spec').textContent.startsWith(f),
+      format.toUpperCase()
+    )
     assert.equal(await sample.getAttribute('aria-pressed'), 'true')
     await page.locator('#picture').evaluate(img => img.decode())
     const initial = await badges()

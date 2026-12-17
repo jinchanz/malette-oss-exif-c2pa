@@ -266,6 +266,7 @@ function error(message) {
 
 async function load(file, format) {
   const id = ++revision
+  document.body.dataset.loading = 'true'
   try {
     const bytes = file ? new Uint8Array(await file.arrayBuffer()) : await sample(format)
     if (id !== revision) return
@@ -290,6 +291,8 @@ async function load(file, format) {
     render()
   } catch {
     if (revision === id) error('Could not open the image. Choose a complete JPEG, PNG or WebP file.')
+  } finally {
+    if (revision === id) delete document.body.dataset.loading
   }
 }
 
