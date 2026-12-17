@@ -1,0 +1,21 @@
+{
+  "name": "malette-exif-cleaner",
+  "version": "0.1.0",
+  "description": "Inspect and strip JPEG, PNG and WebP metadata without re-encoding pixels.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=20.0.0" },
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js",
+      "default": "./src/index.js"
+    }
+  },
+  "files": ["src"],
+  "scripts": {
+    "test": "node --test test/exif-cleaner.test.mjs",
+    "test:browser": "node test/demo.playwright.mjs",
+    "demo": "node scripts/serve-demo.mjs"
+  }
+}
