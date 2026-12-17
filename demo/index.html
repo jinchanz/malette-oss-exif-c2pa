@@ -56,7 +56,7 @@
           <p id="spec"></p>
         </div>
         <div class="controls">
-          <label>Keep ICC Color Profile<input type="checkbox" id="icc" role="switch" checked></label>
+          <label>Keep Color Profile (ICC / HDR)<input type="checkbox" id="icc" role="switch" checked></label>
           <p id="warning" hidden>Removing orientation may change how this image displays.</p>
           <p id="savings" aria-live="polite"></p>
           <button id="strip" class="primary"><svg><use href="#clean"/></svg>Strip Metadata Losslessly</button>
@@ -79,7 +79,7 @@
         <div class="map">
           <div class="title">
             <h2>Byte Segment Map</h2>
-            <span class="key">KEEP</span><span class="key remove">STRIP</span>
+            <span class="key">KEEP</span><span class="key remove">STRIP</span><span class="key mixed" id="mixedKey" hidden>MIXED</span>
           </div>
           <div id="segments" aria-label="Image segments in file order"></div>
           <div id="detail" aria-live="polite"></div>

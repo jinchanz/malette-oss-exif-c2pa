@@ -166,10 +166,20 @@ const flags = { EXIF: 'hasExif', GPS: 'hasGps', 'AI/C2PA': 'hasAiOrC2pa', ICC: '
 
 function table() {
   const term = $('filter').value.trim().toLowerCase()
-  const rows = current.entries.filter(e => Object.values(e).join(' ').toLowerCase().includes(term))
-  $('count').textContent = rows.length
+  const match = e => Object.values(e).join(' ').toLowerCase().includes(term)
+  const limits = current.entries.filter(e => e.source === 'Limit')
+  const regular = current.entries.filter(e => e.source !== 'Limit' && match(e))
+  const limitMatches = term ? limits.filter(match).length : limits.length
+  $('count').textContent = regular.length + limitMatches
   $('entries').replaceChildren()
-  for (const { source, tag, value } of rows) {
+  const cap = 256 - limits.length
+  const shown = regular.length > cap
+    ? [...regular.slice(0, cap - 1), {
+        source: 'Limit', tag: 'Display limit',
+        value: 'Showing first ' + (cap - 1) + ' of ' + regular.length + ' matching entries'
+      }, ...limits]
+    : [...regular, ...limits]
+  for (const { source, tag, value } of shown) {
     const row = $('entries').insertRow()
     row.insertCell().textContent = tag
     const button = document.createElement('button')
@@ -180,8 +190,10 @@ function table() {
     row.insertCell().append(button)
     row.insertCell().textContent = source
   }
-  $('empty').hidden = rows.length > 0
-  $('empty').textContent = term ? 'No matching fields' : 'No metadata entries detected'
+  $('empty').hidden = regular.length + limitMatches > 0
+  $('empty').textContent = !term
+    ? 'No metadata entries detected'
+    : limits.length ? 'No matching fields before inspection limit' : 'No matching fields'
 }
 $('filter').oninput = table
 
@@ -193,7 +205,7 @@ function map(report) {
   // Merge adjacent chunks of the same kind without mixing keep and strip ranges.
   const groups = []
   for (const s of segments) {
-    const profile = ['APP2', 'iCCP', 'ICCP'].includes(s.type)
+    const profile = ['APP2', 'iCCP', 'ICCP', 'cICP', 'mDCV', 'cLLI'].includes(s.type)
     const action = stripIcc && profile ? 'STRIP' : s.action
     if (action === 'STRIP') savings += s.length
     const last = groups.at(-1)
@@ -202,12 +214,19 @@ function map(report) {
       last.count++
     } else groups.push({ ...s, action, count: 1 })
   }
+  if (groups.length > 64) {
+    const rest = groups.splice(63)
+    const action = rest.every(s => s.action === rest[0].action) ? rest[0].action : 'MIXED'
+    groups.push({ type: 'Other groups', count: rest.length, offset: rest[0].offset,
+      length: rest.reduce((n, s) => n + s.length, 0), action })
+  }
+  $('mixedKey').hidden = !groups.some(g => g.action === 'MIXED')
   for (const { type, count, offset, length, action } of groups) {
     const button = document.createElement('button')
     const name = count > 1 ? type + ' × ' + count : type
     button.title = [name, action, size(length), '@' + offset].join(' · ')
     button.ariaLabel = button.title
-    if (action === 'STRIP') button.className = 'remove'
+    if (action !== 'KEEP') button.className = action === 'STRIP' ? 'remove' : 'mixed'
     button.style.flexGrow = 1 + Math.sqrt(length / report.byteLength) * 16
     button.onfocus = button.onmouseenter = button.onclick = () => { $('detail').textContent = button.title }
     $('segments').append(button)

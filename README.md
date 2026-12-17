@@ -32,28 +32,28 @@ In the local demo, the browser imports the module directly from `/src/index.js`.
 
 ## API
 
-All functions accept a `Uint8Array` (including a Node.js Buffer) or `ArrayBuffer`. TypeScript declarations ship alongside the module.
+All functions accept a `Uint8Array` (including a Node.js Buffer) or `ArrayBuffer`. TypeScript 5.7+ declarations ship alongside the module.
 
 - **detectImageFormat(input)** reads the signature and returns `jpeg`, `png`, `webp` or `unknown`.
 - **inspectImageMetadata(input)** returns the format, MIME type, byte length, encoded width and height, orientation, metadata flags, GPS coordinates, entries, segments and removable byte count. Missing dimensions, orientation or GPS are null. Latitude and longitude are signed decimal degrees. Altitude is in metres. A damaged file can yield a partial report.
-- **stripImageMetadata(input, options)** returns new `bytes`, `before` and `after` reports, `removedBytes` and `pixelStreamPreserved`. Set `keepIccProfile` to false to remove ICC too. The before report reflects this choice. Standalone inspection counts removable bytes with ICC kept.
+- **stripImageMetadata(input, options)** returns new `bytes`, `before` and `after` reports, `removedBytes` and `pixelStreamPreserved`. Set `keepIccProfile` to false to remove ICC profiles and PNG HDR color chunks (`cICP`, `mDCV`, `cLLI`) too. The before report reflects this choice. Standalone inspection counts removable bytes with color profiles kept.
 
 Each entry has a `source`, `tag` and `value`. Segment offsets are zero-based within the input view. Lengths include framing and padding. The `action` is `KEEP` or `STRIP`.
 
 | Format | What survives cleaning |
 | --- | --- |
-| JPEG | Coding tables and frame markers, APP0, APP14 and the complete first SOS through EOI range |
-| PNG | Header, palette, transparency, image data, physical dimensions, gamma, chromaticities, sRGB and animation chunks |
-| WebP | VP8 or VP8L data, alpha and animation chunks, with updated VP8X flags and RIFF size |
+| JPEG | Coding tables, frame markers (`SOFn` and deferred-height `DNL`), a canonical 14-byte JFIF `APP0` header (embedded JFIF/JFXX thumbnails removed), a validated 12-byte Adobe `APP14` header (transform `0..2`), validated `acsp` `APP2` ICC profile segments (when kept), each `SOS` entropy-coded scan stream and `EOI` |
+| PNG | Header, palette, transparency, consecutive `IDAT` image data, standard-sized physical dimensions / gamma / chromaticities / sRGB, exact-stream `acsp` `iCCP` or standard-sized HDR color chunks (`cICP`, `mDCV`, `cLLI`) when kept, and animation chunks |
+| WebP | VP8 or VP8L data, alpha and canvas-bounded `ANIM`/`ANMF` frame bitstreams (trailing non-bitstream `ANMF` subchunks stripped), validated `acsp` `ICCP` when kept, with updated VP8X flags and RIFF size |
 
-Cleaning rejects unknown signatures with `UNSUPPORTED_IMAGE_FORMAT`. Incomplete container structures raise `CORRUPT_JPEG_STREAM`, `CORRUPT_PNG_STREAM` or `CORRUPT_WEBP_STREAM`. Inspection and cleaning do not validate every checksum, compressed pixel or embedded profile.
+Cleaning rejects unknown signatures with `UNSUPPORTED_IMAGE_FORMAT`. Truncated inputs, invalid checked headers or frame layouts, unknown critical PNG chunks, unverified over-budget PNG `iCCP` profiles (when keeping color profiles), PNG/APNG image streams exceeding the initial deflate probe budget (32 blocks per stream, 16,384 blocks per operation) and inputs exceeding 16,384 container/frame traversal steps raise `CORRUPT_JPEG_STREAM`, `CORRUPT_PNG_STREAM` or `CORRUPT_WEBP_STREAM`. Inspection and cleaning check container framing, checked chunk sizes and required headers rather than full pixel bitstream decoding, ICC tag payloads or PNG chunk CRCs.
 
 ## Privacy and fidelity
 
 - The module has no network or storage calls. The original bytes, GPS coordinates and entries in the before report can be sensitive. Share only the output file.
-- `hasAiOrC2pa` indicates a recognized text marker, prompt field or provenance container. It cannot determine authorship or authenticate a signature. Cleaning removes embedded provenance records along with other metadata. Keep the original if you need those records.
-- Inspection limits text decoding to 256 KiB per field and displays up to 1,024 characters per value. Unrecognized or malformed fields may be absent from the report. Entire discarded chunks are still removed.
-- The integrity flag compares the copied encoded image ranges byte for byte. Removing EXIF orientation can change rotation in viewers. Removing ICC can change color. Visible details, watermarks, data inside retained segments and metadata between JPEG scans can survive.
+- `hasAiOrC2pa` indicates a recognized text marker, prompt field or provenance container. It cannot determine authorship or authenticate a signature. Cleaning removes embedded provenance records (including progressive JPEG inter-scan segments) along with JFIF/JFXX thumbnails and other metadata. Keep the original if you need those records.
+- Inspection caps text metadata decoding at 1 MiB, 256 fields and 256 deflate blocks per file (with a 256 KiB cap per text field), verifies the single PNG `iCCP` profile within a separate 1 MiB and 256-block inflate cap, caps initial PNG/APNG stream header probes at 32 deflate blocks per stream and 16,384 blocks total, caps TIFF IFD traversal at 16,384 directory entries, caps reported metadata entries at 4,093, and caps container plus WebP frame subchunk traversal at 16,384 steps (recording a `Limit` entry whenever any entry, directory, profile, stream, text or segment cap truncates inspection). Values display up to 1,024 characters. Unrecognized or malformed fields may be absent from the report. Entire discarded chunks within valid containers are still removed.
+- The integrity flag compares every copied encoded image scan or frame range byte for byte. Removing EXIF orientation can change rotation in viewers. Removing ICC or HDR color chunks can change color appearance. Visible details, pixel watermarks and data inside retained coding or color segments can survive.
 
 ## Verification
 

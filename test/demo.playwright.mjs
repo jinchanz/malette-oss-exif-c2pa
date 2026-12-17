@@ -32,7 +32,7 @@ async function check(viewport, colorScheme) {
   }
   const badges = () => page.locator('#badges span').evaluateAll(nodes => nodes.map(n => n.dataset.present === 'true'))
   const theme = () => page.locator('html').getAttribute('data-theme')
-  await page.goto(origin)
+  await page.goto(origin, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#entries tr')
   assert.equal(await theme(), colorScheme)
   await page.click('#theme')
@@ -90,12 +90,90 @@ async function check(viewport, colorScheme) {
     if (format === 'webp') {
       await page.evaluate(async () => {
         const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 2
         const blob = await new Promise(resolve => canvas.toBlob(resolve))
+        const raw = new Uint8Array(await blob.arrayBuffer())
+        const enc = new TextEncoder()
+        const be32 = n => [n >>> 24, n >>> 16, n >>> 8, n]
+        function pngChunk(type, payload) {
+          const body = new Uint8Array(4 + payload.length)
+          body.set(enc.encode(type))
+          body.set(payload, 4)
+          let crc = -1
+          for (const byte of body) {
+            crc ^= byte
+            for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0)
+          }
+          return new Uint8Array([...be32(payload.length), ...body, ...be32(~crc)])
+        }
+        // Collect ALL IDAT payloads so every APNG frame has a complete zlib image stream, and split frame 0 across 2 IDATs.
+        const view = new DataView(raw.buffer)
+        let cursor = 8, idatStart = -1
+        const idatSlices = []
+        while (cursor + 12 <= raw.length) {
+          const len = view.getUint32(cursor)
+          const kind = String.fromCharCode(...raw.subarray(cursor + 4, cursor + 8))
+          if (kind === 'IDAT') {
+            if (idatStart < 0) idatStart = cursor
+            idatSlices.push(raw.subarray(cursor + 8, cursor + 8 + len))
+          }
+          cursor += 12 + len
+        }
+        const fullIdat = new Uint8Array(idatSlices.reduce((n, s) => n + s.length, 0))
+        let off = 0
+        for (const s of idatSlices) { fullIdat.set(s, off); off += s.length }
+        const mid = fullIdat.length >>> 1
+        const fctl = (seq, w, h) => pngChunk('fcTL', new Uint8Array([
+          ...be32(seq), ...be32(w), ...be32(h), 0,0,0,0, 0,0,0,0, 0,1, 0,10, 0, 0
+        ]))
+        const parts = [
+          raw.subarray(0, idatStart),
+          pngChunk('acTL', new Uint8Array([...be32(260), 0, 0, 0, 0])),
+          fctl(0, 2, 2),
+          pngChunk('tEXt', enc.encode('Inspection limit\0spoofed')),
+          pngChunk('IDAT', fullIdat.subarray(0, mid)),
+          pngChunk('IDAT', fullIdat.subarray(mid))
+        ]
+        for (let i = 1; i < 260; i++) {
+          parts.push(
+            pngChunk('tEXt', enc.encode('k' + i + '\0v')),
+            fctl(2 * i - 1, 2, 2),
+            pngChunk('fdAT', new Uint8Array([...be32(2 * i), ...fullIdat]))
+          )
+        }
+        parts.push(raw.subarray(raw.length - 12))
+        const out = new Uint8Array(parts.reduce((n, a) => n + a.length, 0))
+        let pos = 0
+        for (const a of parts) { out.set(a, pos); pos += a.length }
+        // Require WebCodecs ImageDecoder and decode every single APNG frame (0..259) to verify full stream validity.
+        if (!('ImageDecoder' in window)) throw new Error('ImageDecoder unavailable')
+        const dec = new ImageDecoder({ data: out.slice(), type: 'image/png' })
+        for (let f = 0; f < 260; f++) {
+          const { image } = await dec.decode({ frameIndex: f })
+          image.close()
+        }
+        dec.close()
         const dataTransfer = new DataTransfer()
-        dataTransfer.items.add(new File([blob], 'dropped.png', { type: 'image/png' }))
+        dataTransfer.items.add(new File([out], 'dropped.png', { type: 'image/png' }))
         window.dispatchEvent(new DragEvent('drop', { dataTransfer }))
       })
       await page.waitForFunction(() => document.querySelector('#name').textContent === 'dropped.png')
+      assert.equal(await page.locator('#entries tr').count(), 256)
+      const lastCells = await page.locator('#entries tr').last().locator('td').allTextContents()
+      assert.deepEqual(lastCells, ['Inspection limit', 'Text decoding budget reached', 'Limit'])
+      await page.fill('#filter', 'GPS')
+      assert.equal(await page.locator('#entries tr').count(), 1)
+      assert.deepEqual(await page.locator('#entries tr').first().locator('td').allTextContents(),
+        ['Inspection limit', 'Text decoding budget reached', 'Limit'])
+      assert.equal(await page.isVisible('#empty'), true)
+      await page.fill('#filter', '')
+      assert.equal(await page.locator('#entries tr').count(), 256)
+      assert.equal(await page.locator('#segments button').count(), 64)
+      assert.equal(await page.locator('#segments button.mixed').count(), 1)
+      assert.equal(await page.isVisible('#mixedKey'), true)
+      const minSegWidth = await page.locator('#segments button').evaluateAll(nodes =>
+        Math.min(...nodes.map(n => n.getBoundingClientRect().width)))
+      assert.ok(minSegWidth >= 14)
       await layout()
     }
   }

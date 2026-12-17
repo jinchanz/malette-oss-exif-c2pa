@@ -8,6 +8,6 @@ The [interactive example](https://malette.app/exif-cleaner/) shows the idea. You
 
 One tradeoff is orientation. A viewer may rotate a photo based on an EXIF tag. Removing that tag can change how the picture looks even when the compressed image bytes match exactly. There is also a provenance tradeoff. Cleaning discards embedded C2PA records. The inspector only reports markers and does no signature verification.
 
-I'd be interested in examples of unusual marker layouts, especially progressive JPEGs with metadata between scans. The cleaner currently preserves the whole scan range.
+I'd be interested in examples of unusual container layouts, such as multi-picture JPEGs or uncommon progressive scan markers. The cleaner walks each JPEG scan individually so metadata segments between progressive scans and embedded JFIF/JFXX thumbnails are stripped (retaining validated ICC profiles by default unless disabled) while entropy-coded scan bytes stay untouched.
 
 MIT licensed. Run `npm test` to check the binary fixtures.

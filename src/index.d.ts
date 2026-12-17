@@ -47,7 +47,7 @@ export interface StripOptions {
 }
 
 export interface StripResult {
-  bytes: Uint8Array
+  bytes: Uint8Array<ArrayBuffer>
   before: ImageMetadata
   after: ImageMetadata
   removedBytes: number
