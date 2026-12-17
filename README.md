@@ -6,7 +6,7 @@ Try the [Malette EXIF Cleaner](https://malette.app/exif-cleaner/) or run the inc
 
 ## Quick start
 
-From this checkout, run `npm demo` and open the loopback address printed in the terminal. Drop a file or pick a synthetic sample. Select a byte range to see its offset and cleaning decision. The chart enlarges small segments for readability. The original stays untouched.
+From this checkout, run `npm run demo` and open the loopback address printed in the terminal. Drop a file or pick a synthetic sample. Select a byte range to see its offset and cleaning decision. The chart enlarges small segments for readability. The original stays untouched.
 
 Use the package from an ES module in Node.js.
 

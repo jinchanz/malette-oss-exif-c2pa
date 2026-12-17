@@ -4,7 +4,7 @@ A photo can carry a precise location. A generated PNG can carry the prompt and w
 
 I built a small ES module that runs locally in a browser or in Node.js. It walks the file structure, reports the fields it recognizes and copies the encoded image data into a new file. You can keep the color profile or remove it too.
 
-The [interactive example](https://malette.app/exif-cleaner/) shows the idea. You can also run the demo from the repository with `npm demo`. Try the synthetic JPEG, filter for GPS and inspect the byte map before cleaning it.
+The [interactive example](https://malette.app/exif-cleaner/) shows the idea. You can also run the demo from the repository with `npm run demo`. Try the synthetic JPEG, filter for GPS and inspect the byte map before cleaning it.
 
 One tradeoff is orientation. A viewer may rotate a photo based on an EXIF tag. Removing that tag can change how the picture looks even when the compressed image bytes match exactly. There is also a provenance tradeoff. Cleaning discards embedded C2PA records. The inspector only reports markers and does no signature verification.
 
