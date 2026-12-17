@@ -116,6 +116,7 @@ try {
   assert.deepEqual(errors, [])
 } finally {
   clearTimeout(timer)
-  server.close()
   await browser?.close()
+  server.close()
+  server.closeAllConnections?.()
 }
